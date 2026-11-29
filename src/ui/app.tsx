@@ -4,7 +4,7 @@ import {
 } from '@dnd-kit/core'
 import { CalendarRange, Check, ChevronLeft, ChevronRight, Plus, Settings2 } from 'lucide-react'
 import { dateKey, eventTimesInOrder, monthWeeks, moveEvent, moveMonth, occursOn, readableDate, sortEvents, sortTodos } from '../calendar'
-import { defaultBacklogShortcutKey, isPlannerTodo, put, type Change, type DateKey, type Item } from '../data/model'
+import { defaultBacklogShortcutKey, isPlannerTodo, isWeeklyChecklist, put, type Change, type DateKey, type Item } from '../data/model'
 import type { Repository, RepositoryState } from '../data/repository'
 import { calendarDateAt, CalendarView, tint, type CategoryAnchor } from './calendar-view'
 import { Dialog } from './dialog'
@@ -175,9 +175,9 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
+        if (anchor) { setAnchor(undefined); return }
         if (view !== 'calendar') return
-        if (anchor) setAnchor(undefined)
-        else if (clickMoving) setClickMoving(undefined)
+        if (clickMoving) setClickMoving(undefined)
         else if (todoOpen && !overlay && !dragging) {
           setTodoOpen(false)
           todoTriggerRef.current?.focus()
@@ -265,23 +265,27 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
   const { categories } = records
   const items = records.items.filter(item => !isPlannerTodo(item))
   const plannerItems = records.items.filter(isPlannerTodo)
-  const plannerTasks = plannerItems.filter(item => item.weekly_day === undefined)
-  const recurring = plannerItems.filter(item => item.weekly_day !== undefined)
+  const plannerTasks = plannerItems.filter(item => !isWeeklyChecklist(item))
+  const weeklyTasks = plannerItems.filter(isWeeklyChecklist)
+    .map(item => ({ ...item, date: null, weekly_day: undefined, weekly_checklist: true as const }))
+  const allTasks = [...plannerTasks, ...weeklyTasks]
   const settings = records.settings[0]
   const defaultCategory = categories.find(category => category.id === settings.default_category_id) ?? categories[0]
   const category = (id: string) => categories.find(value => value.id === id) ?? defaultCategory
   const todos = sortTodos(items.filter(item => item.date === null))
   const movingItem = items.find(item => item.id === (dragging ?? clickMoving))
-  const draggedTask = plannerTasks.find(task => task.id === dragging)
+  const draggedTask = allTasks.find(task => task.id === dragging)
   const weeks = monthWeeks(month, settings.week_start)
   const todayRow = weeks.findIndex(week => week.some(day => dateKey(day) === today))
   const todoSide = todayRow >= Math.ceil(weeks.length / 2) ? 'top' : 'bottom'
 
-  function schedule(item: Item, date: DateKey) {
+  function schedule(item: Item, date: DateKey, occurrenceDate?: DateKey) {
     setTodoOpen(false)
     cancelMove()
-    if (item.date === date) return
-    void apply([put('items', moveEvent(item, date))])
+    const moved = moveEvent(item, date, occurrenceDate)
+    if (item.date === moved.date) return
+    if (view === 'planner') setPlannerOpen(false)
+    void apply([put('items', moved)])
       .then(() => setLanding({ itemId: item.id, date, color: category(item.category_id).color }))
       .catch(() => { if (!item.date) setTodoOpen(true) })
   }
@@ -291,19 +295,20 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
     const point = releasePoint.current
     const id = event.active.data.current?.itemId ?? event.active.id
     const unschedule = point ? !!document.elementFromPoint(point.x, point.y)?.closest('[data-unschedule]') : event.over?.id === 'unschedule'
-    const task = plannerTasks.find(value => value.id === id)
+    const task = allTasks.find(value => value.id === id)
     if (task) {
       const row = point && plannerRowAt(point.x, point.y)
-      const target = row && plannerTasks.find(value => value.id === row.id)
+      const list = isWeeklyChecklist(task) ? weeklyTasks : plannerTasks
+      const target = row && list.find(value => value.id === row.id)
       if (row && target && target.date === task.date) {
         if (target.id === task.id) { cancelMove(); return }
-        const siblings = sortTodos(plannerTasks.filter(value => value.date === task.date && value.id !== task.id))
+        const siblings = sortTodos(list.filter(value => value.date === task.date && value.id !== task.id))
         const index = siblings.findIndex(value => value.id === target.id) + Number(row.after)
         void apply(plannerPlacementChanges(siblings, task, task.date, siblings[index]?.id))
           .catch(() => undefined).finally(cancelMove)
         return
       }
-      if (reorderOnly) { cancelMove(); return }
+      if (reorderOnly || isWeeklyChecklist(task)) { cancelMove(); return }
       const date = unschedule ? null : point ? plannerDateAt(point.x, point.y) : event.over?.data.current?.date
       if ((typeof date === 'string' || (date === null && task.date)) && date !== task.date) {
         void apply(plannerPlacementChanges(plannerTasks, task, date)).then(() => {
@@ -314,13 +319,15 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
       } else cancelMove()
       return
     }
-    const date = point ? calendarDateAt(point.x, point.y) : event.over?.id
+    const date = view === 'planner'
+      ? (point ? plannerDateAt(point.x, point.y) : event.over?.data.current?.date)
+      : (point ? calendarDateAt(point.x, point.y) : event.over?.id)
     const item = items.find(value => value.id === id)
     if (item?.date && unschedule) {
       const end_time = eventTimesInOrder(null, undefined, item.start_time, item.end_time) ? item.end_time : null
       void apply([put('items', { ...item, date: null, end_date: undefined, end_time })])
         .then(() => setTodoOpen(true)).catch(() => undefined).finally(cancelMove)
-    } else if (item && typeof date === 'string' && date !== 'cancel' && date !== 'unschedule') schedule(item, date)
+    } else if (item && typeof date === 'string' && date !== 'cancel' && date !== 'unschedule') schedule(item, date, event.active.data.current?.occurrenceDate)
     else cancelMove()
   }
 
@@ -370,7 +377,7 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
 
   return <DndContext sensors={sensors} collisionDetection={args => {
     const hits = pointerWithin(args)
-    return reorderOnly ? hits.filter(hit => hit.id === 'planner-backlog' || hit.id === 'cancel') : hits
+    return reorderOnly ? hits.filter(hit => hit.id === 'planner-backlog' || hit.id === 'planner-weekly' || hit.id === 'cancel') : hits
   }}
     autoScroll={view === 'planner' && { canScroll: canScrollPlanner, threshold: { x: 0.01, y: 0.07 }, acceleration: 7, interval: 12 }}
     onDragStart={event => {
@@ -383,7 +390,8 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
       const point = dragPoint.current
       if (!draggedTask || !point) return
       const row = plannerRowAt(point.x, point.y)
-      const target = row && plannerTasks.find(task => task.id === row.id)
+      const list = isWeeklyChecklist(draggedTask) ? weeklyTasks : plannerTasks
+      const target = row && list.find(task => task.id === row.id)
       const next = target && target.id !== event.active.data.current?.itemId && target.date === draggedTask.date ? row : undefined
       setDropRow(previous => previous?.id === next?.id && previous?.after === next?.after ? previous : next)
     }} onDragEnd={drop} onDragCancel={cancelMove}
@@ -450,10 +458,12 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
         }} quickCategory={setAnchor} move={item => setClickMoving(item.id)} />
       </> : <Planner today={today} weekStart={settings.week_start} events={items} tasks={plannerTasks}
         category={category} categoryId={defaultCategory.id} apply={apply} scrollRequest={scrollRequest}
-        open={plannerOpen} setOpen={setPlannerOpen} recurring={recurring} reorderOnly={reorderOnly} dropRow={dropRow} draggedTask={draggedTask} cancelDrag={cancelMove} shortcutKey={shortcutKey} />}
+        open={plannerOpen} setOpen={setPlannerOpen} weeklyTasks={weeklyTasks} openEvent={editItem} quickCategory={setAnchor} eventDragging={Boolean(dragging && movingItem)}
+        reorderOnly={reorderOnly} dropRow={dropRow} draggedTask={draggedTask} cancelDrag={cancelMove} shortcutKey={shortcutKey} />}
       {landing && <div className={styles.placementStatus} role="status" data-placement><Check size={14} /> {readableDate(landing.date)}에 배치했어요</div>}
       {actionError && <div className={styles.actionError} role="alert">{actionError}</div>}
-      {anchor && <ItemMenu x={anchor.x} y={anchor.y} label="카테고리 변경" close={() => setAnchor(undefined)} remove={() => {
+      {anchor && <ItemMenu x={anchor.x} y={anchor.y} label="카테고리 변경" close={() => setAnchor(undefined)}
+        edit={view === 'planner' ? () => { editItem(anchor.item); setAnchor(undefined) } : undefined} remove={() => {
         commit([{ collection: 'items', id: anchor.item.id, value: null }])
         setAnchor(undefined)
       }}>

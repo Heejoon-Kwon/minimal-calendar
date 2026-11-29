@@ -34,37 +34,48 @@
 .agendaContent { display: grid; align-content: start; gap: 3px; min-height: 5px; padding: 0 6px 5px; }
 .agendaItem {
   display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
-  gap: 1px 5px; padding: 3px 5px; border-radius: 3px; border-inline-start: 2px solid var(--category);
+  gap: 1px 5px; padding: 3px 5px; min-height: 25px; border-radius: 4px; border-inline-start: 2px solid var(--category);
+  text-align: left; touch-action: pan-y; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   background: color-mix(in srgb, var(--category) var(--tint), var(--surface));
   font-size: 11px; font-weight: 650; overflow-wrap: anywhere;
 }
-.agendaItem time { color: var(--muted); font-weight: 550; font-variant-numeric: tabular-nums; }
-.dailyTasks { border-top: 1px solid var(--line); padding: 4px 5px; min-width: 0; }
-.taskList { list-style: none; margin: 0; padding: 0; }
+.agendaItem:hover { background: color-mix(in srgb, var(--category) 20%, var(--surface)); }
+.agendaTime { color: var(--muted); font-weight: 550; font-variant-numeric: tabular-nums; }
+.dailyTasks { border-top: 1px solid var(--line); padding: 4px 6px; min-width: 0; }
+.taskList { display: grid; gap: 1px; list-style: none; margin: 0; padding: 0; }
 .taskRow {
-  display: flex; flex-wrap: wrap; align-items: start; gap: 2px 5px; padding: 3px 2px;
-  border-bottom: 1px solid var(--line); min-height: 31px;
+  position: relative;
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: start;
+  min-height: 32px; min-width: 0; border-radius: 5px;
 }
-.taskRow input[type='checkbox'] { flex: none; margin: 5px 0 0; accent-color: var(--ink); }
+.taskRow:hover, .taskRow:focus-within { background: var(--hover); }
+.checkTarget { display: grid; place-items: center; height: 32px; cursor: pointer; }
+.checkTarget input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); cursor: pointer; }
 .taskText {
-  text-align: left; overflow-wrap: anywhere; flex: 1 1 50%; min-width: 0; padding: 3px 0;
-  font-size: var(--todo-font, 14px);
+  text-align: left; word-break: keep-all; overflow-wrap: anywhere; min-width: 0; min-height: 32px; padding: 6px 1px;
+  font-size: var(--todo-font, 14px); line-height: 1.42; color: var(--ink);
 }
-.taskText:hover { text-decoration: underline; }
 .taskText[data-planner-task] { cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .taskText[data-planner-task]:active { cursor: grabbing; }
 .taskText[data-drag-source='true'] { opacity: .4; }
 .taskRow[data-done='true'] .taskText { color: var(--faint); text-decoration: line-through; }
-.taskRow[data-moving='true'] { border-radius: 4px; outline: 1px dashed var(--faint); padding-inline: 4px; }
-.taskTools { display: flex; margin-inline-start: auto; }
-.taskTools button { width: 24px; height: 26px; }
+.taskRow[data-moving='true'] { outline: 1px dashed var(--faint); }
+.taskActions { display: flex; align-items: center; min-height: 32px; }
+.taskActions button { width: 26px; height: 28px; }
+.taskMenu { display: grid; place-items: center; padding: 0; color: var(--muted); border-radius: 5px; }
+.taskMenu:hover { background: var(--surface); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .taskMenu { opacity: 0; }
+  .taskRow:hover .taskMenu, .taskRow:focus-within .taskMenu { opacity: 1; }
+}
+.drawerList { padding: 4px 7px; }
 .quickAdd, .place {
   display: flex; align-items: center; gap: 5px; min-height: 32px; padding: 3px 5px;
   width: 100%; text-align: left; border-radius: 5px; font-weight: 650; font-size: 12px; color: var(--muted);
 }
 .quickAdd:hover, .place:hover { background: var(--hover); color: var(--ink); }
 .place { margin-top: 3px; border: 1px dashed var(--faint); color: var(--ink); }
-.inlineForm { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 3px; margin-block: 4px; }
+.inlineForm { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; margin-block: 4px; }
 .inlineForm input {
   flex: 1 0 72px; min-width: 0; width: 0; border: 1px solid var(--line);
   background: var(--surface); border-radius: 5px; padding: 4px 6px; font-size: 16px;
@@ -85,17 +96,13 @@
 }
 @media (max-width: 480px) {
   .days { grid-template-columns: minmax(0, 1fr); gap: 5px; }
-  .taskRow { flex-wrap: nowrap; }
-  .taskText { flex-basis: auto; }
 }
 
 .dateTarget { border: 1px dashed var(--faint); border-radius: 4px; min-height: 28px; padding: 0 6px; font-weight: 700; }
 .dateTarget:hover { background: var(--hover); }
 
 .dockActions { display: flex; justify-content: center; gap: 6px; min-height: 0; }
-.weekday { flex: none; color: var(--muted); font-size: 12px; padding: 5px 3px; }
-.taskRow { position: relative; }
 .taskRow[data-insert]::after { position: absolute; inset-inline: 2px; height: 2px; background: var(--ink); content: ''; pointer-events: none; }
 .taskRow[data-insert='before']::after { top: -1px; }
 .taskRow[data-insert='after']::after { bottom: -1px; }
-.taskTools [data-planner-task] { cursor: grab; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.taskActions [data-planner-task] { cursor: grab; touch-action: none; user-select: none; -webkit-touch-callout: none; }

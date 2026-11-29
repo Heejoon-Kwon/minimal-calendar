@@ -427,6 +427,8 @@
 
 .categoryOptions { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .categoryOptions > button, .menuDelete { flex: none; }
+.menuEdit { flex: none; display: flex; align-items: center; gap: 7px; min-height: 33px; padding-inline: 6px; border-radius: 5px; font-size: 14px; }
+.menuEdit:hover { background: var(--hover); }
 .categoryOptions > button:focus-visible { outline-offset: -2px; }
 .menuDelete { gap: 7px; padding-inline: 6px; color: var(--danger); }
 .menuDelete::before { content: none; }

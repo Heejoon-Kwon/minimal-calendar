@@ -34,13 +34,14 @@ export function calendarDateAt(x: number, y: number): DateKey | undefined {
     .find(node => node?.dataset.date)?.dataset.date
 }
 
-function EventEntry({ item, category, lines, landed, open, quick, bar, interactive }: {
-  item: Item; category: Category; lines: number; landed: boolean; open: () => void; quick: (anchor: CategoryAnchor) => void
+export function EventEntry({ item, category, lines = 1, landed, open, quick, bar, interactive, occurrenceDate, className, timeClassName }: {
+  item: Item; category: Category; lines?: number; landed?: boolean; open: () => void; quick: (anchor: CategoryAnchor) => void
   bar?: { start: number; end: number; lane: number; week: string }
-  interactive: boolean
+  interactive: boolean; occurrenceDate?: DateKey; className?: string; timeClassName?: string
 }) {
   const { listeners, setNodeRef } = useDraggable({
-    id: bar ? `bar:${bar.week}:${item.id}` : `event:${item.id}`, data: { itemId: item.id },
+    id: occurrenceDate ? `agenda:${occurrenceDate}:${item.id}` : bar ? `bar:${bar.week}:${item.id}` : `event:${item.id}`,
+    data: { itemId: item.id, occurrenceDate }, disabled: !interactive,
   })
 
   const touch = useRef<{ id: number; x: number; y: number; time: number }>(null)
@@ -53,7 +54,7 @@ function EventEntry({ item, category, lines, landed, open, quick, bar, interacti
     quick({ item, x: event.clientX || rect.left, y: event.clientY || rect.bottom })
   }
 
-  return <button ref={setNodeRef} {...listeners} className={`${styles.event} ${bar ? styles.eventBar : ''}`} style={{
+  return <button ref={setNodeRef} {...listeners} className={className ?? `${styles.event} ${bar ? styles.eventBar : ''}`} style={{
     ...tint(category.color), '--title-lines': lines,
     ...(bar ? { gridColumn: `${bar.start + 1} / ${bar.end + 2}`, gridRow: bar.lane + 1 } : {}),
   } as CSSProperties}
@@ -88,8 +89,9 @@ function EventEntry({ item, category, lines, landed, open, quick, bar, interacti
       if (interactive && (!touchOpened.current || event.detail === 0)) open()
     }}
     title={`${item.start_time ? `${item.start_time.slice(0, 5)} ` : ''}${item.title}`}>
-    <span className={styles.eventTitle}>{item.title}</span>
-    {item.start_time && <time className={styles.eventTime}>{item.start_time.slice(0, 5)}</time>}
+    <span className={occurrenceDate ? undefined : styles.eventTitle}>{item.title}</span>
+    {item.start_time && <time className={timeClassName ?? styles.eventTime}>{item.start_time.slice(0, 5)}
+      {occurrenceDate && item.end_time && `–${item.end_time.slice(0, 5)}`}</time>}
   </button>
 }
 

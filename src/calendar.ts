@@ -71,11 +71,15 @@ export function occursOn(item: Item, date: DateKey): boolean {
   return !!item.date && item.date <= date && (item.end_date ?? item.date) >= date
 }
 
-export function moveEvent(item: Item, date: DateKey): Item {
+export function moveEvent(item: Item, date: DateKey, occurrenceDate = item.date): Item {
   const days = item.date && item.end_date
     ? Math.round((fromKey(item.end_date).getTime() - fromKey(item.date).getTime()) / 86_400_000)
     : 0
-  return { ...item, date, end_date: days ? dateKey(offsetDate(fromKey(date), days)) : undefined }
+  const occurrenceOffset = item.date && occurrenceDate
+    ? Math.round((fromKey(occurrenceDate).getTime() - fromKey(item.date).getTime()) / 86_400_000)
+    : 0
+  const start = offsetDate(fromKey(date), -occurrenceOffset)
+  return { ...item, date: dateKey(start), end_date: days ? dateKey(offsetDate(start, days)) : undefined }
 }
 
 export function parseClock(value: string): string | undefined {

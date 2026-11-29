@@ -21,6 +21,7 @@ export interface Item extends Entity {
   end_date?: DateKey
   planner_todo?: true
   weekly_day?: number
+  weekly_checklist?: true
   start_time: string | null
   end_time: string | null
   category_id: string
@@ -32,6 +33,10 @@ export type PlannerTodo = Item & { planner_todo: true }
 
 export function isPlannerTodo(item: Item): item is PlannerTodo {
   return item.planner_todo === true
+}
+
+export function isWeeklyChecklist(item: PlannerTodo): boolean {
+  return item.weekly_checklist === true || item.weekly_day !== undefined
 }
 
 export interface Category extends Entity {

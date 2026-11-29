@@ -45,6 +45,7 @@ export function decodeBackup(raw: string): Records {
         || item.start_time !== null || item.end_time !== null))
       || (item.weekly_day !== undefined && (item.planner_todo !== true || item.date !== null
         || !Number.isInteger(item.weekly_day) || item.weekly_day < 0 || item.weekly_day > 6))
+      || (item.weekly_checklist !== undefined && (item.weekly_checklist !== true || item.planner_todo !== true || item.date !== null))
       || (item.start_time !== null && !time(item.start_time))
       || (item.end_time !== null && !time(item.end_time))
       || !eventTimesInOrder(item.date, item.end_date, item.start_time, item.end_time))) {
@@ -58,8 +59,9 @@ export function decodeBackup(raw: string): Records {
       id, created_at, updated_at, theme, week_start, default_category_id,
       calendar_style, calendar_font_size, todo_font_size, backlog_shortcut_key, category_order: category_order?.filter(id => ids.has(id)),
     })),
-    items: items.map(({ id, created_at, updated_at, title, date, end_date, planner_todo, weekly_day, start_time, end_time, category_id, completed, sort_order }) =>
-      ({ id, created_at, updated_at, title, date, end_date, planner_todo, weekly_day, start_time, end_time, category_id, completed, sort_order })),
+    items: items.map(({ id, created_at, updated_at, title, date, end_date, planner_todo, weekly_day, weekly_checklist, start_time, end_time, category_id, completed, sort_order }) =>
+      ({ id, created_at, updated_at, title, date, end_date, planner_todo, weekly_checklist: weekly_day === undefined ? weekly_checklist : true,
+        start_time, end_time, category_id, completed, sort_order })),
   }
 }
 
