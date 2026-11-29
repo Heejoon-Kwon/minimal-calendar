@@ -14,6 +14,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
+      workbox: { skipWaiting: true, clientsClaim: true },
       includeAssets: ['icon-192.png'],
       manifest: {
         name: 'Monthline · 월간 캘린더',
