@@ -4,6 +4,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { demoRecords } from './data/demo'
 import { IndexedRepository } from './data/repository'
 import { configError, offlineUserId, remoteScope, supabase, supabaseRemote } from './data/supabase'
+import { registerServiceWorker } from './service-worker'
 import { App, Brand } from './ui/app'
 import styles from './ui/ui.module.css'
 
@@ -75,3 +76,5 @@ function Root() {
 }
 
 createRoot(document.getElementById('root')!).render(<Root />)
+
+if (import.meta.env.PROD) registerServiceWorker()

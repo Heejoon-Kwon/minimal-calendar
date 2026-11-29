@@ -522,3 +522,22 @@ test('주간 정기일정은 두 주에 반복되고 할 일은 드래그로 순
   await expect(day.getByRole('listitem').first()).toContainText('나중')
   await expect(day.getByText('주간 미팅')).toBeVisible()
 })
+
+test('앱 복귀 시 서비스 워커 업데이트를 다시 확인한다', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', '서비스 워커 업데이트 계측은 Chromium에서 실행합니다.')
+  await page.addInitScript(() => {
+    const update = ServiceWorkerRegistration.prototype.update
+    ServiceWorkerRegistration.prototype.update = async function () {
+      try { return await update.call(this) }
+      finally { document.documentElement.dataset.updateChecks = String(Number(document.documentElement.dataset.updateChecks ?? 0) + 1) }
+    }
+  })
+  await openApp(page)
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  await expect.poll(() => page.locator('html').getAttribute('data-update-checks')).not.toBeNull()
+  await page.evaluate(() => {
+    document.documentElement.dataset.updateChecks = '0'
+    window.dispatchEvent(new Event('pageshow'))
+  })
+  await expect.poll(async () => Number(await page.locator('html').getAttribute('data-update-checks'))).toBeGreaterThan(0)
+})
