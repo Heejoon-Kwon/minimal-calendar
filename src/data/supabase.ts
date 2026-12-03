@@ -41,8 +41,16 @@ async function calendarRequest<T>(send: (signal: AbortSignal) => PromiseLike<T>)
 }
 
 export function supabaseRemote(client: SupabaseClient, userId: string): Remote {
+  let nextCleanup = 0
   return {
     async read() {
+      if (Date.now() >= nextCleanup) {
+        // Older projects can sync normally until the retention migration is installed.
+        nextCleanup = Date.now() + 60 * 60_000
+        const cleanup = await calendarRequest(signal => client.rpc('prune_expired_planner_tasks').abortSignal(signal))
+          .catch(() => undefined)
+        if (cleanup && !cleanup.error) nextCleanup = Date.now() + 24 * 60 * 60_000
+      }
       const { data, error } = await calendarRequest(signal => client.rpc('calendar_snapshot').abortSignal(signal))
       if (error) throw error
       return ((data ?? []) as Mutation[]).map(decodeCalendarMutation)
