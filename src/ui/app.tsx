@@ -3,7 +3,7 @@ import {
   DndContext, DragOverlay, MouseSensor, TouchSensor, pointerWithin, useSensor, useSensors, type DragEndEvent, type Modifier,
 } from '@dnd-kit/core'
 import { CalendarRange, Check, ChevronLeft, ChevronRight, Plus, Settings2 } from 'lucide-react'
-import { dateKey, eventTimesInOrder, monthWeeks, moveEvent, moveMonth, occursOn, readableDate, sortEvents, sortTodos } from '../calendar'
+import { dateKey, eventTimesInOrder, fromKey, monthWeeks, moveEvent, moveMonth, occursOn, offsetDate, readableDate, sortEvents, sortTodos, twoWeekDates } from '../calendar'
 import { defaultBacklogShortcutKey, isPlannerTodo, isWeeklyChecklist, put, type Change, type DateKey, type Item } from '../data/model'
 import type { Repository, RepositoryState } from '../data/repository'
 import { calendarDateAt, CalendarView, tint, type CategoryAnchor } from './calendar-view'
@@ -75,6 +75,7 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
   const [pull, setPull] = useState(0)
   const [view, setView] = useState<View>('calendar')
   const [scrollRequest, setScrollRequest] = useState(0)
+  const [plannerOffset, setPlannerOffset] = useState(0)
   const [dragging, setDragging] = useState<string>()
   const [reorderOnly, setReorderOnly] = useState(false)
   const [dropRow, setDropRow] = useState<ReturnType<typeof plannerRowAt>>()
@@ -198,15 +199,16 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
         button.focus({ preventScroll: true })
         return
       }
-      if (view !== 'calendar') return
-      if (isBacklogShortcut(event, shortcutKey)) {
+      if (view === 'calendar' && isBacklogShortcut(event, shortcutKey)) {
         event.preventDefault()
         setTodoOpen(open => !open)
         todoTriggerRef.current?.focus()
       } else if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
         && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
         event.preventDefault()
-        setMonth(value => moveMonth(value, event.key === 'ArrowLeft' ? -1 : 1))
+        const direction = event.key === 'ArrowLeft' ? -1 : 1
+        if (view === 'calendar') setMonth(value => moveMonth(value, direction))
+        else setPlannerOffset(value => value + direction)
       }
     }
     window.addEventListener('keydown', keydown)
@@ -270,6 +272,7 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
     .map(item => ({ ...item, date: null, weekly_day: undefined, weekly_checklist: true as const }))
   const allTasks = [...plannerTasks, ...weeklyTasks]
   const settings = records.settings[0]
+  const plannerWeeks = twoWeekDates(dateKey(offsetDate(fromKey(today), plannerOffset * 14)), settings.week_start)
   const defaultCategory = categories.find(category => category.id === settings.default_category_id) ?? categories[0]
   const category = (id: string) => categories.find(value => value.id === id) ?? defaultCategory
   const todos = sortTodos(items.filter(item => item.date === null))
@@ -402,7 +405,8 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
         <div className={styles.monthTitle}>
           {view === 'calendar' ? <h1 aria-live="polite" aria-label={`${month.getFullYear()}년 ${month.getMonth() + 1}월`}>
             <strong>{month.getMonth() + 1}월</strong> <span>{month.getFullYear()}년</span>
-          </h1> : <h1><strong>2주 계획</strong></h1>}
+          </h1> : <h1><strong>2주 계획</strong>{' '}
+            <span aria-live="polite">{plannerWeeks[0][0].slice(5).replace('-', '.')}–{plannerWeeks[1][6].slice(5).replace('-', '.')}</span></h1>}
           {movingItem && <span className={styles.screenReader} role="status">달력에서 날짜를 선택하세요</span>}
         </div>
         <div className={styles.navigation}>
@@ -410,12 +414,17 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
             const now = new Date()
             setToday(dateKey(now))
             if (view === 'calendar') setMonth(moveMonth(now, 0))
-            else setScrollRequest(value => value + 1)
+            else { setPlannerOffset(0); setScrollRequest(value => value + 1) }
           }}>오늘</button>
-          {view === 'calendar' && <div className={styles.monthButtons}>
-            <button className={styles.icon} aria-label="이전 달" onClick={() => setMonth(value => moveMonth(value, -1))}><ChevronLeft size={17} /></button>
-            <button className={styles.icon} aria-label="다음 달" onClick={() => setMonth(value => moveMonth(value, 1))}><ChevronRight size={17} /></button>
-          </div>}
+          <div className={styles.monthButtons}>
+            {([-1, 1] as const).map(direction => <button key={direction} className={styles.icon}
+              aria-label={`${direction < 0 ? '이전' : '다음'} ${view === 'calendar' ? '달' : '2주'}`}
+              disabled={view === 'planner' && Boolean(dragging)}
+              onClick={() => {
+                if (view === 'calendar') setMonth(value => moveMonth(value, direction))
+                else setPlannerOffset(value => value + direction)
+              }}>{direction < 0 ? <ChevronLeft size={17} /> : <ChevronRight size={17} />}</button>)}
+          </div>
         </div>
         <div className={styles.topActions}>
           <div ref={viewSwitchRef} className={styles.viewSwitch} role="group" aria-label="보기 선택" title="보기 전환 (Ctrl+Tab / Ctrl+Shift+Space)">
@@ -456,7 +465,7 @@ export function App({ repository, logout }: { repository: Repository; logout?: (
           sorted.splice(index + offset, 0, item)
           commit(sorted.flatMap((value, position) => value.sort_order === position ? [] : [put('items', { ...value, sort_order: position })]))
         }} quickCategory={setAnchor} move={item => setClickMoving(item.id)} />
-      </> : <Planner today={today} weekStart={settings.week_start} events={items} tasks={plannerTasks}
+      </> : <Planner today={today} weeks={plannerWeeks} currentPeriod={plannerOffset === 0} events={items} tasks={plannerTasks}
         category={category} categoryId={defaultCategory.id} apply={apply} scrollRequest={scrollRequest}
         open={plannerOpen} setOpen={setPlannerOpen} weeklyTasks={weeklyTasks} openEvent={editItem} quickCategory={setAnchor} eventDragging={Boolean(dragging && movingItem)}
         reorderOnly={reorderOnly} dropRow={dropRow} draggedTask={draggedTask} cancelDrag={cancelMove} shortcutKey={shortcutKey} />}

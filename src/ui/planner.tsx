@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type MouseEventHandler, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { GripVertical, MoreHorizontal, Plus } from 'lucide-react'
-import { fromKey, occursOn, readableDate, sortEvents, sortTodos, twoWeekDates } from '../calendar'
-import { entity, put, type Change, type DateKey, type Item, type PlannerTodo, type WeekStart } from '../data/model'
+import { fromKey, occursOn, readableDate, sortEvents, sortTodos } from '../calendar'
+import { entity, put, type Change, type DateKey, type Item, type PlannerTodo } from '../data/model'
 import { EventEntry, type CategoryAnchor, type CategoryLookup } from './calendar-view'
 import { ItemMenu } from './item-menu'
 import { DropCancel, DropUnscheduled, isBacklogShortcut, TodoDrawer, TodoTrigger } from './todos'
@@ -31,7 +31,7 @@ export function plannerPlacementChanges(tasks: PlannerTodo[], task: PlannerTodo,
     value.id === task.id || value.sort_order !== index ? [put('items', { ...value, sort_order: index })] : [])
 }
 
-function PlannerWeek({ days, index, children }: { days: DateKey[]; index: number; children: ReactNode }) {
+function PlannerWeek({ days, index, currentPeriod, children }: { days: DateKey[]; index: number; currentPeriod: boolean; children: ReactNode }) {
   const daysRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const week = daysRef.current
@@ -50,7 +50,7 @@ function PlannerWeek({ days, index, children }: { days: DateKey[]; index: number
 
   return <section className={styles.week} aria-labelledby={`week-${index}`}>
     <div className={styles.weekHeading}>
-      <h2 id={`week-${index}`}>{index === 0 ? '이번 주' : '다음 주'}</h2>
+      <h2 id={`week-${index}`}>{currentPeriod ? (index === 0 ? '이번 주' : '다음 주') : (index === 0 ? '첫째 주' : '둘째 주')}</h2>
       <span>{days[0].slice(5).replace('-', '.')} – {days[6].slice(5).replace('-', '.')}</span>
     </div>
     <div ref={daysRef} className={styles.days}>{children}</div>
@@ -116,8 +116,8 @@ function TaskInput({ label, value, submit, cancel }: {
   </form>
 }
 
-export function Planner({ weeklyTasks, openEvent, quickCategory, eventDragging, reorderOnly, dropRow, today, weekStart, events, tasks, category, categoryId, apply, scrollRequest, open, setOpen, draggedTask, cancelDrag, shortcutKey }: {
-  today: DateKey; weekStart: WeekStart; events: Item[]; tasks: PlannerTodo[]; category: CategoryLookup; categoryId: string
+export function Planner({ weeklyTasks, openEvent, quickCategory, eventDragging, reorderOnly, dropRow, today, weeks, currentPeriod, events, tasks, category, categoryId, apply, scrollRequest, open, setOpen, draggedTask, cancelDrag, shortcutKey }: {
+  today: DateKey; weeks: DateKey[][]; currentPeriod: boolean; events: Item[]; tasks: PlannerTodo[]; category: CategoryLookup; categoryId: string
   apply: (changes: Change[]) => Promise<void>; scrollRequest: number; open: boolean; setOpen: Dispatch<SetStateAction<boolean>>
   weeklyTasks: PlannerTodo[]; openEvent: (item: Item) => void; quickCategory: (anchor: CategoryAnchor) => void
   eventDragging: boolean; reorderOnly: boolean; dropRow?: ReturnType<typeof plannerRowAt>
@@ -137,7 +137,9 @@ export function Planner({ weeklyTasks, openEvent, quickCategory, eventDragging, 
   const [completion, setCompletion] = useState<Record<string, boolean>>({})
   const trigger = useRef<HTMLButtonElement>(null)
   const todayElement = useRef<HTMLElement>(null)
-  const weeks = twoWeekDates(today, weekStart)
+  const plannerElement = useRef<HTMLElement>(null)
+  const periodStart = weeks[0][0]
+  useLayoutEffect(() => { if (plannerElement.current) plannerElement.current.scrollTop = 0 }, [periodStart])
   const pendingTask = tasks.find(task => task.id === moving)
 
   useEffect(() => {
@@ -246,8 +248,8 @@ export function Planner({ weeklyTasks, openEvent, quickCategory, eventDragging, 
   }
 
   return <>
-    <section className={styles.planner} aria-label="2주 계획" data-planner-scroll>
-      {weeks.map((week, index) => <PlannerWeek key={week[0]} days={week} index={index}>
+    <section ref={plannerElement} className={styles.planner} aria-label="2주 계획" data-planner-scroll>
+      {weeks.map((week, index) => <PlannerWeek key={week[0]} days={week} index={index} currentPeriod={currentPeriod}>
         {week.map(date => {
           const day = fromKey(date)
           const agenda = sortEvents(events.filter(item => occursOn(item, date)))
